@@ -13,23 +13,22 @@ maintenance_start_time=$(date +\%Y\%m\%d_\%H\%M)
 # import bundles
 source "$DIR/scripts/helpers/env_check.sh"
 
-# Activate virtual python environment
-activate_venv
-
-sleep 1
-
 # find arguments
 for arg in "$@"; do
     if [[ "$arg" == "--skip-dep-check" ]]; then
         skip_dep_check=true
-        break
     elif [[ "$arg" == "--debug" || "$arg" == "-d" ]]; then
         debug_mode=true
     fi
 done
 
+# Create/sync and activate the virtual python environment (uv)
+activate_venv "$skip_dep_check"
+
+sleep 1
+
 if $skip_dep_check; then
-    echo "⏩️  Skipping pip install due to --skip-dep-check flag."
+    echo "⏩️  Skipping dependency sync due to --skip-dep-check flag."
 else
     echo "▶️  Starting Pre-Maintenance Environment..."
     if ! $debug_mode; then
@@ -41,20 +40,6 @@ else
         echo ""
         sleep 1
     fi
-
-    # Upgrading pip
-    echo "📥️  Checking pip for upgrades..."
-    pip3 install --upgrade pip \
-        --log $DIR/logs/pip/install-$maintenance_start_time.log \
-        --require-virtualenv \
-        $(if ! $debug_mode; then echo " -q --no-input"; fi)
-
-    # installing pip dependencies
-    echo "📦️  Checking that all Python dependencies are in place..."
-    pip3 install -r $DIR/requirements.txt \
-        --log $DIR/logs/pip/install-$maintenance_start_time.log \
-        --require-virtualenv \
-        $(if ! $debug_mode; then echo " -q --no-input"; fi)
 fi
 
 echo "✅  Pre-Maintenance Environment setup. Elevating to Python."
