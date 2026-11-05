@@ -80,7 +80,8 @@
     ".devcontainer/.env"
   ],
   "remoteEnv": {
-    "CLAUDE_CONFIG_DIR": "${containerWorkspaceFolder}/.claude-sessions"
+    "CLAUDE_CONFIG_DIR": "${containerWorkspaceFolder}/.claude-sessions",
+    "GWS_DEV": "1"
   }
   //
   // Uncomment to connect as root instead.
