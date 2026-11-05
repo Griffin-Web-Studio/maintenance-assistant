@@ -19,8 +19,9 @@ class MyApp(App):
     CSS_PATH = f"{ROOT_DIR}/app/styles/console.tcss"
 
     def compose(self) -> ComposeResult:
-        log = Log(id="output", highlight=True,
-                  auto_scroll=True, classes="panel")
+        log = Log(
+            id="output", highlight=True, auto_scroll=True, classes="panel"
+        )
         log.border_title = "Command Output"
         yield log
         console_input = Input(placeholder=">", id="input", classes="panel")
@@ -30,10 +31,14 @@ class MyApp(App):
 
     async def on_mount(self) -> None:
         self.process = await asyncio.create_subprocess_exec(
-            "python3", f"{ROOT_DIR}/main.py", "run", "legacy", "assistant",
+            "python3",
+            f"{ROOT_DIR}/main.py",
+            "run",
+            "legacy",
+            "assistant",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT
+            stderr=asyncio.subprocess.STDOUT,
         )
         self.output_task = asyncio.create_task(self.read_output())
         self.monitor_task = asyncio.create_task(self.monitor_process())
@@ -91,10 +96,10 @@ def close_tmux_session(session_name) -> None:
     server = libtmux.Server()
 
     # Find the session by name
-    session = server.find_where({'session_name': session_name})
+    session = server.sessions.get(session_name=session_name, default=None)
 
     if session:
-        session.kill_session()
+        session.kill()
         print(f"Session '{session_name}' has been closed.")
     else:
         print(f"No session found with the name '{session_name}'.")
@@ -108,7 +113,12 @@ def assistant():
         app = MyApp()
         app.run()
         print("Maintenance Assistant has stopped.")
-        if input("Do you want to restart the Maintenance Assistant? (y/N): ").lower() != 'y':
+        if (
+            input(
+                "Do you want to restart the Maintenance Assistant? (y/N): "
+            ).lower()
+            != "y"
+        ):
             close_tmux_session(SESSION_NAME)
 
 
