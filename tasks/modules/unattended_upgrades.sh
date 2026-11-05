@@ -7,6 +7,9 @@
 # Ensures unattended-upgrades is installed, configured, and scheduled.
 # When the package is already present the config is always overwritten to
 # guarantee all packages and kernels are covered (not just security updates).
+# Runs every 3 hours (package lists refreshed at HH:00, upgrades applied at
+# HH:30) so CVE patches reach the server quickly instead of waiting for a
+# daily run.
 # Dist-upgrade is intentionally excluded — run manually each month.
 #
 # Usage: unattended_upgrades_setup <return_var> [log_file]
@@ -19,6 +22,11 @@ unattended_upgrades_setup() {
     clear
 
     local _pkg_installed=false
+    # apt-daily.timer refreshes package lists, apt-daily-upgrade.timer applies
+    # the upgrades. Both must run every 3 hours, otherwise upgrades would run
+    # against stale package lists.
+    local _update_timer_override_dir="/etc/systemd/system/apt-daily.timer.d"
+    local _update_timer_override_file="$_update_timer_override_dir/override.conf"
     local _timer_override_dir="/etc/systemd/system/apt-daily-upgrade.timer.d"
     local _timer_override_file="$_timer_override_dir/override.conf"
     local _unattended_conf="/etc/apt/apt.conf.d/50unattended-upgrades"
@@ -33,7 +41,7 @@ unattended_upgrades_setup() {
             "$(center_heading_text "Unattended Upgrades")\n\n"
             "unattended-upgrades is NOT installed on this system.\n\n"
             "Installing it will allow the server to automatically apply all\n"
-            "available package and kernel updates daily at 6:00 AM.\n\n"
+            "available package and kernel updates every 3 hours.\n\n"
             "Would you like to install and enable unattended-upgrades?\n\n"
             "1) yes\n"
             "2) no\n"
@@ -80,7 +88,7 @@ unattended_upgrades_setup() {
             "$(center_heading_text "Unattended Upgrades")\n\n"
             "unattended-upgrades is installed on this system.\n\n"
             "It allows the server to automatically apply all\n"
-            "available package and kernel updates daily at 6:00 AM.\n\n"
+            "available package and kernel updates every 3 hours.\n\n"
         )
 
         print_message_array "${main_banner_text_array[@]}"
@@ -94,9 +102,9 @@ unattended_upgrades_setup() {
 
     # Package is present (just installed or was already there) — apply config
     printf "\n%s\n\n" \
-        "$(center_heading_text "Configuring: all packages + kernels, 06:00 daily")"
+        "$(center_heading_text "Configuring: all packages + kernels, every 3 hours")"
     [ -n "$_log_file" ] \
-        && log_answer "configuring unattended-upgrades" "all packages + kernels at 06:00"
+        && log_answer "configuring unattended-upgrades" "all packages + kernels every 3 hours"
 
     # Prompt user for each option. Format: "key|default|description"
     # Default true  → [Y/n], default false → [y/N]. Enter accepts the default.
@@ -160,21 +168,33 @@ Unattended-Upgrade::Origins-Pattern {
 ORIGINS
     fi
 
-    # Enable periodic upgrades
-    printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
+    # Enable periodic upgrades.
+    # "always" disables apt's own day-based stamp check so that every timer
+    # run does the work; the schedule is controlled by the systemd timers below.
+    # (A value like "3h" is unreliable: the stamp check compares against
+    # midnight of the current day.)
+    printf 'APT::Periodic::Update-Package-Lists "always";\nAPT::Periodic::Unattended-Upgrade "always";\n' \
         | sudo tee "$_auto_upgrades_conf" > /dev/null
 
-    # Override systemd timer to run at 06:00 daily
-    sudo mkdir -p "$_timer_override_dir"
-    printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* 06:00:00\nRandomizedDelaySec=0\n' \
+    # Override systemd timers to run every 3 hours:
+    #   package list refresh at 00:00, 03:00, ... 21:00
+    #   upgrades applied at     00:30, 03:30, ... 21:30
+    sudo mkdir -p "$_update_timer_override_dir" "$_timer_override_dir"
+    printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* 00/3:00:00\nRandomizedDelaySec=0\n' \
+        | sudo tee "$_update_timer_override_file" > /dev/null
+    printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* 00/3:30:00\nRandomizedDelaySec=0\n' \
         | sudo tee "$_timer_override_file" > /dev/null
 
     sudo systemctl daemon-reload
 
     if [ -n "$_log_file" ]; then
-        sudo systemctl enable --now apt-daily-upgrade.timer | tee -a "$_log_file"
+        sudo systemctl enable --now apt-daily.timer apt-daily-upgrade.timer | tee -a "$_log_file"
+        sudo systemctl restart apt-daily.timer apt-daily-upgrade.timer
+        systemctl list-timers 'apt-daily*' --no-pager | tee -a "$_log_file"
     else
-        sudo systemctl enable --now apt-daily-upgrade.timer
+        sudo systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
+        sudo systemctl restart apt-daily.timer apt-daily-upgrade.timer
+        systemctl list-timers 'apt-daily*' --no-pager
     fi
 
     printf "\n%s\n\n" "$(center_heading_text "Unattended Upgrades configured successfully")"
