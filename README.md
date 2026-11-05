@@ -5,12 +5,11 @@
 ![preview of maintenance assistant](./static/banner.png)
 
 ## Software Prerequisite
-- python3
 - tmux
-- venv (if your os python doesn't have it)
-
-### Ubuntu/Debian
-- python3.xx-venv (`apt install python3.xx-venv`) xx for the version of python
+- [uv](https://docs.astral.sh/uv/) - manages Python and the dependencies, so
+  no system Python or venv package is needed. If uv is missing, `main.sh`
+  offers to install it (apt, then pipx, then the install script; each one
+  needs your approval).
 
 ## Usage
 
