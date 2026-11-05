@@ -79,7 +79,18 @@ ensure_uv() {
 # missing or no longer matches the project's Python requirement, so the
 # environment is always brought up to date.
 # Dev tools (pytest, mypy, ...) are only installed when GWS_DEV is set.
+#
+# Usage: activate_venv [skip_sync]
+#   skip_sync  "true" to only activate an already existing venv without
+#              syncing (used by tmux panes started after the first sync).
+#              Falls back to a full sync when no venv exists yet.
 activate_venv() {
+    if [ "${1:-false}" = "true" ] && [ -f "$DIR/.venv/bin/activate" ]; then
+        echo "⚙️  Activating virtual environment..."
+        source "$DIR/.venv/bin/activate"
+        return 0
+    fi
+
     ensure_uv
 
     # A venv not created by uv (e.g. legacy `python3 -m venv`) has no "uv ="
