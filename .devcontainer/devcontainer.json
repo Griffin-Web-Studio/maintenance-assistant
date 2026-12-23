@@ -32,18 +32,11 @@
   "customizations": {
     "vscode": {
       "extensions": [
-        "streetsidesoftware.code-spell-checker-british-english",
-        "GitLab.gitlab-workflow",
-        "eamodio.gitlens",
-        "SonarSource.sonarlint-vscode",
-        "MASSHUU12.too-long-line-limit",
         "rodolphebarbanneau.python-docstring-highlighter",
         "ms-python.black-formatter",
         "njpwerner.autodocstring",
         "ms-python.mypy-type-checker",
-        "bigonesystems.django",
         "Gruntfuggly.todo-tree",
-        "EditorConfig.EditorConfig",
         "tamasfe.even-better-toml",
         "-ms-python.autopep8",
         "-dbaeumer.vscode-eslint"
