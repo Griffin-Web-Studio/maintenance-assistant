@@ -7,8 +7,10 @@
 # Hardens the SSH daemon configuration: enforces PermitRootLogin no,
 # PasswordAuthentication no, and an AllowUsers list in which every user is locked
 # to specific IP addresses or CIDR ranges (user@address). Existing unrestricted
-# users are picked up and must be restricted or removed. Also patches the
-# cloud-init SSH drop-in if present.
+# users are picked up and must be restricted or removed. Accounts that need to be
+# reachable from anywhere (e.g. GitLab's git user) can be approved as user@*,
+# which is remembered on later runs. Also patches the cloud-init SSH drop-in if
+# present.
 #
 # Nothing is written until all questions are answered. The files are backed up,
 # checked with `sshd -t`, and restored unless the operator confirms that a new
@@ -177,7 +179,7 @@ _sshd_build_allow_users() {
     local _username="${2}"
     local _ip="${3}"
 
-    local -A _hosts=() _open=()
+    local -A _hosts=() _open=() _any=()
     local _users=() _entry _user _host
 
     while read -r _entry; do
@@ -193,7 +195,8 @@ _sshd_build_allow_users() {
         [ -n "${_hosts[$_user]+set}" ] || { _users+=("$_user"); _hosts[$_user]=""; }
 
         case $_host in
-        "" | "*" | "0.0.0.0/0" | "::/0") _open[$_user]="true" ;;
+        "*") _any[$_user]="true" ;; # approved on an earlier run
+        "" | "0.0.0.0/0" | "::/0") _open[$_user]="true" ;;
         *) _hosts[$_user]+="${_host} " ;;
         esac
     done < <(_sshd_current_allow_users)
@@ -201,17 +204,46 @@ _sshd_build_allow_users() {
     [ -n "${_hosts[$_username]+set}" ] || { _users+=("$_username"); _hosts[$_username]=""; }
 
     local _result_entries=()
-    local _current _choice _default
+    local _current _choice _default _new_user _i=0
 
     set -f # entries may contain * or ?, which must not expand to file names
-    for _user in "${_users[@]}"; do
+    while true; do
+        # After the listed users, offer to add ones that are missing
+        if [ "$_i" -ge "${#_users[@]}" ]; then
+            printf "\nAdd any other user who needs SSH access (e.g. git). Anyone not listed is blocked.\n"
+            read -r -p "Username (Enter to finish): " _new_user
+            [ -n "$_new_user" ] || break
+
+            if [[ ! "$_new_user" =~ ^[A-Za-z_][A-Za-z0-9_.-]*\$?$ ]] || ! id "$_new_user" &>/dev/null; then
+                printf "  No such user on this server.\n"
+            elif [ -n "${_hosts[$_new_user]+set}" ]; then
+                printf "  Already covered above.\n"
+            else
+                _users+=("$_new_user")
+                _hosts[$_new_user]=""
+            fi
+            continue
+        fi
+
+        _user="${_users[$_i]}"
+        ((_i += 1))
         read -ra _current <<<"${_hosts[$_user]}"
+
+        # The operator's own account is never left open to every address
+        if [ -n "${_any[$_user]:-}" ] && [ "$_user" = "$_username" ]; then
+            _open[$_user]="true"
+            unset "_any[$_user]"
+        fi
 
         printf "\nUser: \e[1m%s\e[0m" "$_user"
         [ "$_user" = "$_username" ] && printf " \e[2m(you)\e[0m"
         printf "\n"
 
-        if [ -n "${_open[$_user]:-}" ]; then
+        if [ -n "${_any[$_user]:-}" ]; then
+            printf "  Currently allowed from: any address (approved earlier)\n"
+            _current=()
+            _default=1
+        elif [ -n "${_open[$_user]:-}" ]; then
             printf "  Currently allowed from: \e[1mANY ADDRESS\e[0m"
             [ ${#_current[@]} -gt 0 ] && printf " (also listed: %s)" "${_current[*]}"
             printf "\n"
@@ -225,24 +257,33 @@ _sshd_build_allow_users() {
         fi
 
         while true; do
-            if [ "$_default" = "1" ]; then
+            if [ -n "${_any[$_user]:-}" ]; then
+                printf "  1) keep   3) restrict to addresses"
+            elif [ "$_default" = "1" ]; then
                 printf "  1) keep   2) add addresses   3) replace addresses"
             elif [ ${#_current[@]} -gt 0 ]; then
                 printf "  2) keep listed and add more   3) replace addresses"
             else
                 printf "  3) set addresses"
             fi
-            [ "$_user" != "$_username" ] && printf "   4) remove user"
+            if [ "$_user" != "$_username" ]; then
+                printf "   4) remove user"
+                [ -z "${_any[$_user]:-}" ] && printf "   5) allow any address"
+            fi
             printf "\n"
 
             read -r -p "  Choice [${_default}]: " _choice
             _choice="${_choice:-$_default}"
 
             case $_choice in
-            1) [ "$_default" = "1" ] && break ;;
+            1)
+                [ -n "${_any[$_user]:-}" ] && { _current=("*"); break; }
+                [ "$_default" = "1" ] && break
+                ;;
             2) [ ${#_current[@]} -gt 0 ] && { _sshd_ask_sources _current "$_ip"; break; } ;;
             3) _current=(); _sshd_ask_sources _current "$_ip"; break ;;
             4) [ "$_user" != "$_username" ] && { _current=(); break; } ;;
+            5) [ "$_user" != "$_username" ] && { _current=("*"); break; } ;;
             esac
             printf "  Invalid answer.\n"
         done
@@ -334,7 +375,8 @@ sshd_configure() {
 
         "    PermitRootLogin no\n"
         "    PasswordAuthentication no\n"
-        "    AllowUsers user@address (every user locked to IPs or CIDR ranges)\n\n"
+        "    AllowUsers user@address (users locked to IPs or CIDR ranges; accounts\n"
+        "    such as git can be allowed from any address)\n\n"
 
         "You will be asked about each user. Nothing is changed until the end.\n\n"
 
