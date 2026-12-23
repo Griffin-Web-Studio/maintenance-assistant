@@ -22,9 +22,9 @@ apt_update() {
 
     local description_text_array=(
         "$(center_heading_text "Updates")\n\n"
-        "We will now run the updates command 'sudo apt-get update -y'. To run this command we will\n"
+        "We will now run the updates command 'sudo apt-get update'. To run this command we will\n"
         "temporarily elevate the privileges to sudo.\n\n"
-        "Are you Ready to run 'sudo apt-get update -y'?\n\n"
+        "Are you Ready to run 'sudo apt-get update'?\n\n"
         "1) yes\n"
         "2) no\n"
         "3) no (after reboot)\n\n"
@@ -46,6 +46,13 @@ apt_update() {
         log_answer "running sudo apt-get update" "yes"
 
         sudo apt-get update | tee -a "$logDir/apt-update/log-$maintenance_start_time.log"
+
+        if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            log_answer "apt-get update failed" "automated"
+            wait_for_input "apt-get did not finish, check the output above..."
+            _result="false"
+            return
+        fi
 
         printf "\n$(center_heading_text "sudo apt-get update output above")\n\n"
         log_answer "completed running sudo apt-get update" "automated"
@@ -79,9 +86,9 @@ apt_upgrade() {
 
     local description_text_array=(
         "$(center_heading_text "Upgrades")\n\n"
-        "We will now run the upgrades command 'sudo apt-get upgrade -y'. To run this command we will\n"
-        "temporarily elevate the privileges to sudo.\n\n"
-        "Are you Ready to run 'sudo apt-get upgrade -y'?\n\n"
+        "We will now run the upgrades command 'sudo apt-get upgrade --with-new-pkgs'. To run\n"
+        "this command we will temporarily elevate the privileges to sudo.\n\n"
+        "Are you Ready to run 'sudo apt-get upgrade --with-new-pkgs'?\n\n"
         "1) yes\n"
         "2) no\n"
         "3) no (after reboot)\n\n"
@@ -100,7 +107,14 @@ apt_upgrade() {
         printf "$(center_heading_text "sudo apt-get upgrade output below")\n\n"
         log_answer "running sudo apt-get upgrade" "yes"
 
-        sudo apt-get upgrade | tee -a "$logDir/apt-upgrade/log-$maintenance_start_time.log"
+        sudo apt-get upgrade --with-new-pkgs | tee -a "$logDir/apt-upgrade/log-$maintenance_start_time.log"
+
+        if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            log_answer "apt-get upgrade failed or was declined" "automated"
+            wait_for_input "apt-get did not finish, check the output above..."
+            _result="false"
+            return
+        fi
 
         printf "\n$(center_heading_text "sudo apt-get upgrade output above")\n\n"
         log_answer "upgrade completed" "automated"
@@ -154,9 +168,9 @@ apt_autoremove() {
     local description_text_array=(
         "$(center_heading_text "Autoremove")\n\n"
         "We will now remove old packages that the OS knows are no longer needed.\n"
-        "We will run 'sudo apt-get autoremove -y'.\n"
+        "We will run 'sudo apt-get autoremove'.\n"
         "To run this command we will temporarily elevate the privileges to sudo.\n\n"
-        "Are you Ready to run 'sudo apt-get autoremove -y'?\n\n"
+        "Are you Ready to run 'sudo apt-get autoremove'?\n\n"
         "1) yes\n"
         "2) no\n"
         "3) no (after reboot)\n\n"
@@ -176,6 +190,13 @@ apt_autoremove() {
         log_answer "running sudo apt-get autoremove" "yes"
 
         sudo apt-get autoremove | tee -a "$logDir/apt-autoremove/log-$maintenance_start_time.log"
+
+        if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            log_answer "apt-get autoremove failed or was declined" "automated"
+            wait_for_input "apt-get did not finish, check the output above..."
+            _result="false"
+            return
+        fi
 
         printf "\n$(center_heading_text "sudo apt-get autoremove output above")\n\n"
         log_answer "autoremove completed" "automated"
@@ -210,10 +231,10 @@ apt_dist_upgrade() {
 
     local description_text_array=(
         "$(center_heading_text "Dist Upgrade")\n\n"
-        "WARNING! RUNNING THIS COMMAND IS OPTIONAL AND CAN POTENTIALLY BREAK THE SYSTEM OR\n"
-        "ITS DEPENDANCIES AND/OR PACKAGES!\n"
-        "Please ensure that all packages are compatible with the new version of the distro!\n\n"
-        "(OPT) We will now run the dist-upgrade command 'sudo apt-get dist-upgrade -y'. To run this\n"
+        "WARNING! THIS STEP IS OPTIONAL AND CAN REMOVE PACKAGES!\n"
+        "It stays on the current Ubuntu release, but check the 'will be REMOVED' list\n"
+        "before confirming.\n\n"
+        "(OPT) We will now run the dist-upgrade command 'sudo apt-get dist-upgrade'. To run this\n"
         "command we will temporarily elevate the privileges to sudo.\n\n"
         "Are you Ready to run 'sudo apt-get dist-upgrade'?\n\n"
         "1) yes\n"
@@ -235,6 +256,13 @@ apt_dist_upgrade() {
         log_answer "running sudo apt-get dist-upgrade" "yes"
 
         sudo apt-get dist-upgrade | tee -a "$logDir/apt-dist-upgrade/log-$maintenance_start_time.log"
+
+        if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            log_answer "apt-get dist-upgrade failed or was declined" "automated"
+            wait_for_input "apt-get did not finish, check the output above..."
+            _result="false"
+            return
+        fi
 
         printf "\n$(center_heading_text "sudo apt-get dist-upgrade output above")\n\n"
         log_answer "dist-upgrade completed" "automated"
